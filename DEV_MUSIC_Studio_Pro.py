@@ -3,7 +3,7 @@ import sys
 import time
 import math
 import random
-import re
+from music_utils import parse_lrc as _parse_lrc, active_lyric_index as _active_lyric_index, fmt_time
 from pathlib import Path
 
 # DEV//MUSIC Studio Pro
@@ -145,19 +145,7 @@ def open_dialog(multiple=True, filetypes=None, title="Choose audio"):
 
 
 def parse_lrc(path):
-    parsed = []
-    try:
-        for line in Path(path).read_text(encoding="utf-8-sig").splitlines():
-            stamps = re.findall(r"\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]", line)
-            lyric = re.sub(r"\[[^\]]+\]", "", line).strip()
-            if not lyric:
-                continue
-            for minute, second, fraction in stamps:
-                frac = float("0." + fraction) if fraction else 0.0
-                parsed.append((int(minute) * 60 + int(second) + frac, lyric))
-    except (OSError, UnicodeError):
-        return []
-    return sorted(parsed, key=lambda item: item[0])
+    return _parse_lrc(path)
 
 
 def load_lyrics_for_song(path):
@@ -208,6 +196,10 @@ def load_song(index, autoplay=True):
         return
     index %= len(PLAYLIST)
     path = PLAYLIST[index]
+    if not path.is_file():
+        playing = False
+        set_notice(f'Audio file not found: {path.name}')
+        return
     try:
         player.stop()
         media = vlc_instance.media_new(str(path))
@@ -272,19 +264,9 @@ def seek_to_x(x, bar):
         player.set_time(int(length * ratio))
 
 
-def fmt_time(ms):
-    total = max(0, int(ms / 1000))
-    return f"{total // 60:02}:{total % 60:02}"
-
 
 def active_lyric_index(position):
-    found = -1
-    for i, (stamp, _) in enumerate(lyrics):
-        if position >= stamp:
-            found = i
-        else:
-            break
-    return found
+    return _active_lyric_index(lyrics, position)
 
 
 def draw_background(w, h):
@@ -521,6 +503,7 @@ def main():
             if state == vlc.State.Ended and playing:
                 if repeat:
                     player.stop()
+                    player.set_time(0)
                     player.play()
                 else:
                     next_song()
